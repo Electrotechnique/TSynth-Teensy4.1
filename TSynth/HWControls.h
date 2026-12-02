@@ -3,6 +3,7 @@
 #define ENCODER_OPTIMIZE_INTERRUPTS
 #include <Encoder.h>
 #include "TButton.h"
+#include "PotFilter.h"
 #include <ADC.h>
 #include <ADC_util.h>
 
@@ -72,18 +73,18 @@ ADC *adc = new ADC();
 #define BACKLIGHT 6
 
 #define MUXCHANNELS 16
-#define QUANTISE_FACTOR 15// Sets a tolerance of noise on the ADC. 15 is 4 bits
+// Pot noise filtering (smoothing and hysteresis) is in PotFilter.h
 
 #define DEBOUNCE 30
 
 static byte muxInput = 0;
-static uint16_t mux1ValuesPrev[MUXCHANNELS] = {};
-static uint16_t mux2ValuesPrev[MUXCHANNELS] = {};
+static PotFilter mux1Pots[MUXCHANNELS];
+static PotFilter mux2Pots[MUXCHANNELS];
+static PotFilter volumePot;
 
 static uint16_t mux1Read = 0;
 static uint16_t mux2Read = 0;
 static int volumeRead = 0;
-static int volumePrevious = 0;
 static long encPrevious = 0;
 
 //These are pushbuttons and require debouncing

@@ -217,7 +217,7 @@ FLASHMEM void setup()
   MIDI.setHandleStop(myMIDIClockStop);
   Serial.println(F("MIDI In DIN Listening"));
 
-  volumePrevious = RE_READ; // Force volume control to be read and set to current
+  potFilterReset(volumePot); // Force volume control to be read and set to current
 
   // Read Pitch Bend Range from EEPROM
   pitchBendRange = getPitchBendRange();
@@ -1328,10 +1328,9 @@ FLASHMEM String getCurrentPatchData()
 void checkMux()
 {
   mux1Read = adc->adc1->analogRead(MUX1_S);
-  if (mux1Read > (mux1ValuesPrev[muxInput] + QUANTISE_FACTOR) || mux1Read < (mux1ValuesPrev[muxInput] - QUANTISE_FACTOR))
+  if (potFilterUpdate(mux1Pots[muxInput], mux1Read, POT_SHIFT_128))
   {
-    mux1ValuesPrev[muxInput] = mux1Read;
-    mux1Read = (mux1Read >> 5); // Change range to 0-127
+    mux1Read = mux1Pots[muxInput].value; // 0-127
     if (pickupCheck(PU_KNOB(0, muxInput), mux1Read))
     {
     controlFromPanel = true;
@@ -1408,11 +1407,10 @@ void checkMux()
     }
   }
   mux2Read = adc->adc1->analogRead(MUX2_S);
-  if (mux2Read > (mux2ValuesPrev[muxInput] + QUANTISE_FACTOR) || mux2Read < (mux2ValuesPrev[muxInput] - QUANTISE_FACTOR))
+  // Range 0-127, except Filter Cutoff which is 8 bit, 256 values for smoother changes
+  if (potFilterUpdate(mux2Pots[muxInput], mux2Read, muxInput == MUX2_cutoff ? POT_SHIFT_256 : POT_SHIFT_128))
   {
-    mux2ValuesPrev[muxInput] = mux2Read;
-    // Change range to 0-127, except Filter Cutoff which is 8 bit, 256 values for smoother changes
-    mux2Read = muxInput == MUX2_cutoff ? (mux2Read >> 4) : (mux2Read >> 5);
+    mux2Read = mux2Pots[muxInput].value;
     if (pickupCheck(PU_KNOB(1, muxInput), mux2Read))
     {
     controlFromPanel = true;
@@ -1508,10 +1506,9 @@ void checkMux()
 void checkVolumePot()
 {
   volumeRead = adc->adc0->analogRead(VOLUME_POT);
-  if (volumeRead > (volumePrevious + QUANTISE_FACTOR) || volumeRead < (volumePrevious - QUANTISE_FACTOR))
+  if (potFilterUpdate(volumePot, volumeRead, POT_SHIFT_128))
   {
-    volumePrevious = volumeRead;
-    volumeRead = (volumeRead >> 5); // Change range to 0-127
+    volumeRead = volumePot.value; // 0-127
     myControlChange(midiChannel, CCvolume, volumeRead);
   }
 }
@@ -1781,10 +1778,10 @@ FLASHMEM void reinitialiseToPanel()
   muxInput = 0;
   for (int i = 0; i < MUXCHANNELS; i++)
   {
-    mux1ValuesPrev[i] = RE_READ;
-    mux2ValuesPrev[i] = RE_READ;
+    potFilterReset(mux1Pots[i]);
+    potFilterReset(mux2Pots[i]);
   }
-  volumePrevious = RE_READ;
+  potFilterReset(volumePot);
   pickupReleaseAll(); // Every knob sets its parameter
   patchName = INITPATCHNAME;
   showPatchPage(F("Initial"), F("Panel Settings"));
