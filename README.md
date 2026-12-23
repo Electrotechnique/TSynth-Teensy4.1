@@ -13,6 +13,11 @@ Plans for a 3D printed/laser cut enclosure are also available.
 
 Questions: info@electrotechnique.cc
 
+# Flashing firmware
+The easiest way: the [web flasher](https://electrotechnique.cc/flash/?synth=tsynth) updates TSynth to the latest firmware from your browser (Chrome, Edge or Opera on a computer), with nothing to install.
+
+Or get the firmware hex file from [RELEASES](https://github.com/Electrotechnique/TSynth-Teensy4.1/releases) and flash it with TyUploader ([TyTools Releases](https://github.com/Koromix/tytools/releases)) or Teensy Loader ([PJRC](https://www.pjrc.com/teensy/loader.html)).
+
 # Preset Patches
 Format your SD card using [the SD Association formatter](https://www.sdcard.org/downloads/formatter/). Copy all the presets straight on to the card with no other files or folders.
 
