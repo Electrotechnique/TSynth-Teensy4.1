@@ -21,7 +21,7 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-  ElectroTechnique TSynth - Firmware Rev 3.02
+  ElectroTechnique TSynth - Firmware Rev 3.03
   TEENSY 4.1 - 12 VOICES
 
   Arduino IDE Tools Settings:
@@ -253,9 +253,17 @@ FLASHMEM void setup()
 // Set while flushing MIDI input on Panic: incoming messages are read and dropped
 volatile boolean midiDiscard = false;
 
+// MIDI data bytes are 0-127. DIN MIDI can't deliver more, but USB MIDI (device and host)
+// passes the bytes of each packet through unchecked, so 128-255 can arrive. The handlers
+// use them as table indexes: drop messages with an out of range data byte.
+inline bool midiDataInvalid(byte data)
+{
+  return data > 127;
+}
+
 void myNoteOn(byte channel, byte note, byte velocity)
 {
-  if (midiDiscard)
+  if (midiDiscard || midiDataInvalid(note) || midiDataInvalid(velocity))
     return;
   // Check for out of range notes
   if (note + groupvec[activeGroupIndex]->params().oscPitchA < 0 || note + groupvec[activeGroupIndex]->params().oscPitchA > 127 || note + groupvec[activeGroupIndex]->params().oscPitchB < 0 || note + groupvec[activeGroupIndex]->params().oscPitchB > 127)
@@ -269,7 +277,8 @@ void myNoteOn(byte channel, byte note, byte velocity)
 
 void myNoteOff(byte channel, byte note, byte velocity)
 {
-  if (midiDiscard)
+  // Velocity isn't used, so only the note is checked
+  if (midiDiscard || midiDataInvalid(note))
     return;
   AudioNoInterrupts();
   groupvec[activeGroupIndex]->noteOff(note);
@@ -928,7 +937,7 @@ void myPitchBend(byte channel, int bend)
 
 void myControlChange(byte channel, byte control, byte value)
 {
-  if (midiDiscard)
+  if (midiDiscard || midiDataInvalid(control) || midiDataInvalid(value))
     return;
   if (!controlFromPanel)
   {
@@ -1166,7 +1175,7 @@ void myControlChange(byte channel, byte control, byte value)
 
 FLASHMEM void myProgramChange(byte channel, byte program)
 {
-  if (midiDiscard)
+  if (midiDiscard || midiDataInvalid(program))
     return;
   state = PATCH;
   patchNo = program + 1;
