@@ -18,6 +18,9 @@ The easiest way: the [web flasher](https://electrotechnique.cc/flash/?synth=tsyn
 
 Or get the firmware hex file from [RELEASES](https://github.com/Electrotechnique/TSynth-Teensy4.1/releases) and flash it with TyUploader ([TyTools Releases](https://github.com/Koromix/tytools/releases)) or Teensy Loader ([PJRC](https://www.pjrc.com/teensy/loader.html)).
 
+# Patch editor
+The [patch editor](https://electrotechnique.cc/editor/?synth=tsynth) shows and changes every setting of a patch from your browser over USB MIDI (Chrome, Edge or Firefox on a computer), and saves patches to TSynth or to a file. It needs firmware V3.04 or later. SysEx.h describes the messages, for anyone writing their own.
+
 # Preset Patches
 Format your SD card using [the SD Association formatter](https://www.sdcard.org/downloads/formatter/). Copy all the presets straight on to the card with no other files or folders.
 

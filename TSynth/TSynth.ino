@@ -21,7 +21,7 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-  ElectroTechnique TSynth - Firmware Rev 3.03
+  ElectroTechnique TSynth - Firmware Rev 3.04
   TEENSY 4.1 - 12 VOICES
 
   Arduino IDE Tools Settings:
@@ -114,6 +114,8 @@ void changeMIDIThruMode()
 
 #include "Settings.h"
 
+void sysexReceived(const uint8_t *part, uint16_t length, bool last); // SysEx.h
+
 boolean cardStatus = false;
 boolean firstPatchLoaded = false;
 
@@ -203,6 +205,7 @@ FLASHMEM void setup()
   usbMIDI.setHandleClock(myMIDIClock);
   usbMIDI.setHandleStart(myMIDIClockStart);
   usbMIDI.setHandleStop(myMIDIClockStop);
+  usbMIDI.setHandleSystemExclusive(sysexReceived);
   Serial.println(F("USB Client MIDI Listening"));
 
   // MIDI 5 Pin DIN
@@ -934,6 +937,7 @@ void myPitchBend(byte channel, int bend)
 }
 
 #include "PickUp.h"
+#include "SysEx.h"
 
 void myControlChange(byte channel, byte control, byte value)
 {
@@ -1177,6 +1181,8 @@ FLASHMEM void myProgramChange(byte channel, byte program)
 {
   if (midiDiscard || midiDataInvalid(program))
     return;
+  if (!cardStatus || !SD.exists(String(program + 1).c_str()))
+    return; // No such patch, so stay on this one
   state = PATCH;
   patchNo = program + 1;
   recallPatch(patchNo);
@@ -1318,6 +1324,7 @@ FLASHMEM void setCurrentPatchData(String data[])
   velocitySens = data[47].toFloat();
   groupvec[activeGroupIndex]->setMonophonic(data[49].toInt());
   pickupRearmAll(); // Knobs pick up the recalled values
+  sysexPatchChanged = true; // An editor is told from loop()
   //  SPARE1 = data[50].toFloat();
   //  SPARE2 = data[51].toFloat();
 
@@ -1328,8 +1335,12 @@ FLASHMEM void setCurrentPatchData(String data[])
 FLASHMEM String getCurrentPatchData()
 {
   auto p = groupvec[activeGroupIndex]->params();
+  // Turning sync on doesn't change the rate, so save the one that's heard: setCurrentPatchData() works out the division from it
+  const boolean tempo = lfoSyncFreq > 0;
+  const float pitchRate = tempo && groupvec[activeGroupIndex]->getPitchLfoMidiClockSync() ? lfoSyncFreq * groupvec[activeGroupIndex]->getPitchLfoBeats() : groupvec[activeGroupIndex]->getPitchLfoRate();
+  const float filterRate = tempo && groupvec[activeGroupIndex]->getFilterLfoMidiClockSync() ? lfoSyncFreq * groupvec[activeGroupIndex]->getFilterLfoBeats() : groupvec[activeGroupIndex]->getFilterLfoRate();
   return patchName + F(",") + String(groupvec[activeGroupIndex]->getOscLevelA()) + F(",") + String(groupvec[activeGroupIndex]->getOscLevelB()) + F(",") + String(groupvec[activeGroupIndex]->getPinkNoiseLevel() - groupvec[activeGroupIndex]->getWhiteNoiseLevel()) + F(",") + String(p.unisonMode) + F(",") + String(groupvec[activeGroupIndex]->getOscFX()) + F(",") + String(p.detune, 5) + F(",") + String(lfoSyncFreq) + F(",") + String(midiClkTimeInterval) + F(",") + String(lfoTempoValue) + F(",") + String(groupvec[activeGroupIndex]->getKeytrackingAmount()) + F(",") + String(p.glideSpeed, 5) + F(",") + String(p.oscPitchA) + F(",") + String(p.oscPitchB) + F(",") + String(groupvec[activeGroupIndex]->getWaveformA()) + F(",") + String(groupvec[activeGroupIndex]->getWaveformB()) + F(",") +
-         String(groupvec[activeGroupIndex]->getPwmSource()) + F(",") + String(groupvec[activeGroupIndex]->getPwmAmtA()) + F(",") + String(groupvec[activeGroupIndex]->getPwmAmtB()) + F(",") + String(groupvec[activeGroupIndex]->getPwmRate()) + F(",") + String(groupvec[activeGroupIndex]->getPwA()) + F(",") + String(groupvec[activeGroupIndex]->getPwB()) + F(",") + String(groupvec[activeGroupIndex]->getResonance()) + F(",") + String(groupvec[activeGroupIndex]->getCutoff()) + F(",") + String(groupvec[activeGroupIndex]->getFilterMixer()) + F(",") + String(groupvec[activeGroupIndex]->getFilterEnvelope()) + F(",") + String(groupvec[activeGroupIndex]->getPitchLfoAmount(), 5) + F(",") + String(groupvec[activeGroupIndex]->getPitchLfoRate(), 5) + F(",") + String(groupvec[activeGroupIndex]->getPitchLfoWaveform()) + F(",") + String(int(groupvec[activeGroupIndex]->getPitchLfoRetrig())) + F(",") + String(int(groupvec[activeGroupIndex]->getPitchLfoMidiClockSync())) + F(",") + String(groupvec[activeGroupIndex]->getFilterLfoRate(), 5) + F(",") +
+         String(groupvec[activeGroupIndex]->getPwmSource()) + F(",") + String(groupvec[activeGroupIndex]->getPwmAmtA()) + F(",") + String(groupvec[activeGroupIndex]->getPwmAmtB()) + F(",") + String(groupvec[activeGroupIndex]->getPwmRate()) + F(",") + String(groupvec[activeGroupIndex]->getPwA()) + F(",") + String(groupvec[activeGroupIndex]->getPwB()) + F(",") + String(groupvec[activeGroupIndex]->getResonance()) + F(",") + String(groupvec[activeGroupIndex]->getCutoff()) + F(",") + String(groupvec[activeGroupIndex]->getFilterMixer()) + F(",") + String(groupvec[activeGroupIndex]->getFilterEnvelope()) + F(",") + String(groupvec[activeGroupIndex]->getPitchLfoAmount(), 5) + F(",") + String(pitchRate, 5) + F(",") + String(groupvec[activeGroupIndex]->getPitchLfoWaveform()) + F(",") + String(int(groupvec[activeGroupIndex]->getPitchLfoRetrig())) + F(",") + String(int(groupvec[activeGroupIndex]->getPitchLfoMidiClockSync())) + F(",") + String(filterRate, 5) + F(",") +
          groupvec[activeGroupIndex]->getFilterLfoRetrig() + F(",") + groupvec[activeGroupIndex]->getFilterLfoMidiClockSync() + F(",") + groupvec[activeGroupIndex]->getFilterLfoAmt() + F(",") + groupvec[activeGroupIndex]->getFilterLfoWaveform() + F(",") + groupvec[activeGroupIndex]->getFilterAttack() + F(",") + groupvec[activeGroupIndex]->getFilterDecay() + F(",") + groupvec[activeGroupIndex]->getFilterSustain() + F(",") + groupvec[activeGroupIndex]->getFilterRelease() + F(",") + groupvec[activeGroupIndex]->getAmpAttack() + F(",") + groupvec[activeGroupIndex]->getAmpDecay() + F(",") + groupvec[activeGroupIndex]->getAmpSustain() + F(",") + groupvec[activeGroupIndex]->getAmpRelease() + F(",") +
          String(groupvec[activeGroupIndex]->getEffectAmount()) + F(",") + String(groupvec[activeGroupIndex]->getEffectMix()) + F(",") + String(groupvec[activeGroupIndex]->getPitchEnvelope()) + F(",") + String(velocitySens) + F(",") + String(p.chordDetune) + F(",") + String(groupvec[activeGroupIndex]->getMonophonicMode()) + F(",") + String(0.0f) + F(",") + String(0.0f);
 }
@@ -1366,8 +1377,8 @@ void checkMux()
       myControlChange(midiChannel, CCdetune, mux1Read);
       break;
     case MUX1_oscMix:
-      midiCCOut(CCoscLevelA, mux1Read);
-      midiCCOut(CCoscLevelB, mux1Read);
+      midiCCOut(CCoscLevelA, OSCMIXA[mux1Read]);
+      midiCCOut(CCoscLevelB, OSCMIXB[mux1Read]);
       myControlChange(midiChannel, CCoscLevelA, OSCMIXA[mux1Read]);
       myControlChange(midiChannel, CCoscLevelB, OSCMIXB[mux1Read]);
       break;
@@ -1621,7 +1632,8 @@ void checkSwitches()
       patchName = patches.last().patchName;
       state = PATCH;
       savePatch(String(patches.last().patchNo).c_str(), getCurrentPatchData());
-      showPatchPage(patches.last().patchNo, patches.last().patchName);
+      updatePatch(patchName, patches.last().patchNo);
+      sysexPatchChanged = sysexListChanged = true;
       patchNo = patches.last().patchNo;
       loadPatches(); // Get rid of pushed patch if it wasn't saved
       setPatchesOrdering(patchNo);
@@ -1633,7 +1645,8 @@ void checkSwitches()
         patchName = renamedPatch; // Prevent empty strings
       state = PATCH;
       savePatch(String(patches.last().patchNo).c_str(), getCurrentPatchData());
-      showPatchPage(patches.last().patchNo, patchName);
+      updatePatch(patchName, patches.last().patchNo);
+      sysexPatchChanged = sysexListChanged = true;
       patchNo = patches.last().patchNo;
       loadPatches(); // Get rid of pushed patch if it wasn't saved
       setPatchesOrdering(patchNo);
@@ -1763,6 +1776,7 @@ void checkSwitches()
         loadPatches();                     // Repopulate circular buffer again after delete
         patchNo = patches.first().patchNo; // Go back to 1
         recallPatch(patchNo);              // Load first patch
+        sysexListChanged = true;
       }
       state = PARAMETER;
       break;
@@ -1793,6 +1807,8 @@ FLASHMEM void reinitialiseToPanel()
   potFilterReset(volumePot);
   pickupReleaseAll(); // Every knob sets its parameter
   patchName = INITPATCHNAME;
+  updatePatch(patchName, 0); // Not a patch on the SD card
+  sysexPatchChanged = true;
   showPatchPage(F("Initial"), F("Panel Settings"));
 }
 
@@ -2095,6 +2111,7 @@ void loop()
     checkSwitches();
     checkEncoder();
     checkPendingPatchRecall();
+    sysexService();
     // CPUMonitor();
     loopCount = 0;
   }
