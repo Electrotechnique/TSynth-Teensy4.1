@@ -222,6 +222,8 @@ public:
     uint32_t getPitchLfoWaveform() { return pitchLfoWaveform; }
     float getPitchLfoAmount() { return pitchLfoAmount; }
     float getPitchLfoRate() { return pitchLfoRate; }
+    float getPitchLfoBeats() { return pitchLfoBeats; }
+    float getFilterLfoBeats() { return filterLfoBeats; }
     float getModWhAmount() { return modWhAmount; }
     float getEffectAmount() { return effectAmount; }
     float getEffectMix() { return effectMix; }
@@ -466,12 +468,6 @@ public:
         }
     }
 
-    void setWaveformMixerLevel(int channel, float level)
-    {
-        waveformLevels[channel] = level;
-        applyWaveformMixerLevels();
-    }
-
     // Scale the oscillator and noise channels together so their sum can't clip the mixer
     void applyWaveformMixerLevels()
     {
@@ -516,96 +512,57 @@ public:
     void setOscLevelA(float value)
     {
         oscLevelA = value;
-
-        switch (oscFX)
-        {
-        case 1:                                                       //XOR
-            setWaveformMixerLevel(0, oscLevelA);                      //Osc 1 (A)
-            setWaveformMixerLevel(3, (oscLevelA + oscLevelB) / 2.0f); //oscFX XOR level
-            break;
-        case 2: //XMod
-            //osc A sounds with increasing osc B mod
-            if (oscLevelA == 1.0f && oscLevelB <= 1.0f)
-            {
-                setOscModMixerA(3, 1 - oscLevelB); //Feed from Osc 2 (B)
-                setWaveformMixerLevel(0, ONE);     //Osc 1 (A)
-                setWaveformMixerLevel(1, 0);       //Osc 2 (B)
-            }
-            break;
-        case 0:                                  //None
-            setOscModMixerA(3, 0);               //Feed from Osc 2 (B)
-            setWaveformMixerLevel(0, oscLevelA); //Osc 1 (A)
-            setWaveformMixerLevel(3, 0);         //XOR
-            break;
-        }
+        applyOscLevels();
     }
 
     void setOscLevelB(float value)
     {
         oscLevelB = value;
-
-        switch (oscFX)
-        {
-        case 1:                                                       //XOR
-            setWaveformMixerLevel(1, oscLevelB);                      //Osc 2 (B)
-            setWaveformMixerLevel(3, (oscLevelA + oscLevelB) / 2.0f); //oscFX XOR level
-            break;
-        case 2: //XMod
-            //osc B sounds with increasing osc A mod
-            if (oscLevelB == 1.0f && oscLevelA < 1.0f)
-            {
-                setOscModMixerB(3, 1 - oscLevelA); //Feed from Osc 1 (A)
-                setWaveformMixerLevel(0, 0);       //Osc 1 (A)
-                setWaveformMixerLevel(1, ONE);     //Osc 2 (B)
-            }
-            break;
-        case 0:                                  //None
-            setOscModMixerB(3, 0);               //Feed from Osc 1 (A)
-            setWaveformMixerLevel(1, oscLevelB); //Osc 2 (B)
-            setWaveformMixerLevel(3, 0);         //XOR
-            break;
-        }
+        applyOscLevels();
     }
 
     void setOscFX(uint8_t value)
     {
         oscFX = value;
+        setOscFXCombineMode(oscFX == 1 ? AudioEffectDigitalCombine::XOR : AudioEffectDigitalCombine::OFF);
+        applyOscLevels();
+    }
 
-        if (oscFX == 2)
+    // Set everything that depends on the osc levels and the osc effect. All of it, every time, so
+    // the sound doesn't depend on the effect or patch before, or the order things were changed in
+    void applyOscLevels()
+    {
+        float feedA = 0.0f; // Osc 2 (B) modulating Osc 1 (A)
+        float feedB = 0.0f; // Osc 1 (A) modulating Osc 2 (B)
+        switch (oscFX)
         {
-            if (oscLevelA == 1.0f && oscLevelB <= 1.0f)
-            {
-                setOscModMixerA(3, 1 - oscLevelB); //Feed from Osc 2 (B)
-                setWaveformMixerLevel(0, ONE);     //Osc 1 (A)
-                setWaveformMixerLevel(1, 0);       //Osc 2 (B)
-            }
+        case 2: // XMod
+        {
+            // The louder oscillator is heard, and the other modulates it by 1 - its level
+            const bool carrierA = oscLevelA >= oscLevelB;
+            waveformLevels[0] = carrierA ? ONE : 0.0f;
+            waveformLevels[1] = carrierA ? 0.0f : ONE;
+            waveformLevels[3] = 0.0f;
+            if (carrierA)
+                feedA = 1.0f - oscLevelB;
             else
-            {
-                setOscModMixerB(3, 1 - oscLevelA); //Feed from Osc 1 (A)
-                setWaveformMixerLevel(0, 0);       //Osc 1 (A)
-                setWaveformMixerLevel(1, ONE);     //Osc 2 (B)
-            }
-            //Set XOR type off
-            setOscFXCombineMode(AudioEffectDigitalCombine::OFF);
-            setWaveformMixerLevel(3, 0); //XOR
+                feedB = 1.0f - oscLevelA;
+            break;
         }
-        else if (oscFX == 1)
-        {
-            setOscModMixerA(3, 0); //XMod off
-            setOscModMixerB(3, 0); //XMod off
-            //XOR 'Ring Mod' type effect
-            setOscFXCombineMode(AudioEffectDigitalCombine::XOR);
-            setWaveformMixerLevel(3, (oscLevelA + oscLevelB) / 2.0f); //XOR on
+        case 1: // XOR 'Ring Mod' type effect
+            waveformLevels[0] = oscLevelA;
+            waveformLevels[1] = oscLevelB;
+            waveformLevels[3] = (oscLevelA + oscLevelB) / 2.0f;
+            break;
+        default: // Off
+            waveformLevels[0] = oscLevelA;
+            waveformLevels[1] = oscLevelB;
+            waveformLevels[3] = 0.0f;
+            break;
         }
-        else
-        {
-            setOscModMixerA(3, 0);                               //XMod off
-            setOscModMixerB(3, 0);                               //XMod off
-            setOscFXCombineMode(AudioEffectDigitalCombine::OFF); //Set XOR type off
-            setWaveformMixerLevel(0, oscLevelA);                 //Osc 1 (A)
-            setWaveformMixerLevel(1, oscLevelB);                 //Osc 2 (B)
-            setWaveformMixerLevel(3, 0);                         //XOR off
-        }
+        setOscModMixerA(3, feedA);
+        setOscModMixerB(3, feedB);
+        applyWaveformMixerLevels();
     }
 
     void setCutoff(float value)

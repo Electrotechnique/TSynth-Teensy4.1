@@ -120,7 +120,8 @@ FLASHMEM void loadPatches(){
   sortPatches();
 }
 
-FLASHMEM void savePatch(const char *patchNo, String patchData){
+// Returns false if the patch wasn't written
+FLASHMEM boolean savePatch(const char *patchNo, String patchData){
   // Serial.print("savePatch Patch No:");
   //  Serial.println(patchNo);
   //Overwrite existing patch by deleting
@@ -134,14 +135,16 @@ FLASHMEM void savePatch(const char *patchNo, String patchData){
     //    Serial.print("Writing Patch No:");
     //    Serial.println(patchNo);
     //Serial.println(patchData);
-    patchFile.println(patchData);
+    const boolean written = patchFile.println(patchData) == patchData.length() + 2;
     patchFile.close();
+    return written;
   }
   else
   {
     Serial.print("Error writing Patch file:");
     Serial.println(patchNo);
   }
+  return false;
 }
 
 FLASHMEM void savePatch(const char *patchNo, String patchData[]){
